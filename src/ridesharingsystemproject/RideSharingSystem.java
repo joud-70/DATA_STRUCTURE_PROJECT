@@ -39,7 +39,22 @@ public class RideSharingSystem implements IRideSharingSystem {
     @Override
     // Reads riders from the CSV file and adds them, returns how many were added, or -1 if the file can't be opened
     public int loadRidersFromCSV(String ridersFilePath) {
-        int count = 0;
+        // First pass: count the non-empty lines, to know the array size
+        int n = 0;
+        try (BufferedReader br = new BufferedReader(new FileReader(ridersFilePath))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (!line.trim().isEmpty()) {
+                    n++;
+                }
+            }
+        } catch (IOException e) {
+            return -1;
+        }
+
+        // Second pass: put the valid rows in an array (the file is sorted by ID)
+        IRider[] riders = new IRider[n];
+        int i = 0;
         try (BufferedReader br = new BufferedReader(new FileReader(ridersFilePath))) {
             String line;
             while ((line = br.readLine()) != null) {
@@ -60,24 +75,39 @@ public class RideSharingSystem implements IRideSharingSystem {
                     String phone = parts[3].trim();
                     String city = parts[4].trim();
 
-                    Rider rider = new Rider(id, name, email, phone, city);
-                    if (addRider(rider)) {
-                        count++;
-                    }
+                    riders[i] = new Rider(id, name, email, phone, city);
+                    i++;
                 } catch (IllegalArgumentException e) {
                     // invalid line for (wrong number or phone)
                 }
             }
-            return count;
         } catch (IOException e) {
             return -1;
         }
+
+        // Insert middle-first so the ID index is balanced
+        return addRidersBalanced(riders, 0, i - 1);
     }
 
     @Override
     // Reads drivers from the CSV file and adds them, returns how many were added, or -1 if the file can't be opened
     public int loadDriversFromCSV(String driversFilePath) {
-        int count = 0;
+        // First pass: count the non-empty lines, to know the array size
+        int n = 0;
+        try (BufferedReader br = new BufferedReader(new FileReader(driversFilePath))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (!line.trim().isEmpty()) {
+                    n++;
+                }
+            }
+        } catch (IOException e) {
+            return -1;
+        }
+
+        // Second pass: put the valid rows in an array (the file is sorted by ID)
+        IDriver[] drivers = new IDriver[n];
+        int i = 0;
         try (BufferedReader br = new BufferedReader(new FileReader(driversFilePath))) {
             String line;
             while ((line = br.readLine()) != null) {
@@ -98,18 +128,18 @@ public class RideSharingSystem implements IRideSharingSystem {
                     String plate = parts[3].trim();
                     VehicleType vType = VehicleType.valueOf(parts[4].trim().toUpperCase().replace(" ", "_"));
 
-                    Driver driver = new Driver(id, name, phone, plate, vType);
-                    if (addDriver(driver)) {
-                        count++;
-                    }
+                    drivers[i] = new Driver(id, name, phone, plate, vType);
+                    i++;
                 } catch (IllegalArgumentException e) {
                     // invalid line for (wrong number, phone, plate or vehicle type)
                 }
             }
-            return count;
         } catch (IOException e) {
             return -1;
         }
+
+        // Insert middle-first so the ID index is balanced
+        return addDriversBalanced(drivers, 0, i - 1);
     }
 
     @Override
@@ -650,6 +680,27 @@ public class RideSharingSystem implements IRideSharingSystem {
             return index.retrieve().inOrder();
         }
         return new LinkedList<T>();
+    }
+
+    // Adds riders[low..high] middle-first, so the ID index stays balanced (the array is sorted by ID).
+    // Returns how many riders were added.
+    private int addRidersBalanced(IRider[] riders, int low, int high) {
+        if (low > high) return 0;
+        int mid = (low + high) / 2;
+        int added = addRider(riders[mid]) ? 1 : 0;
+        added += addRidersBalanced(riders, low, mid - 1);
+        added += addRidersBalanced(riders, mid + 1, high);
+        return added;
+    }
+
+    // Same as addRidersBalanced, for drivers
+    private int addDriversBalanced(IDriver[] drivers, int low, int high) {
+        if (low > high) return 0;
+        int mid = (low + high) / 2;
+        int added = addDriver(drivers[mid]) ? 1 : 0;
+        added += addDriversBalanced(drivers, low, mid - 1);
+        added += addDriversBalanced(drivers, mid + 1, high);
+        return added;
     }
 
     // Adds a new ride to its three indexes
